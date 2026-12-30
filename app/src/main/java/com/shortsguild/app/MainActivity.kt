@@ -116,7 +116,7 @@ private fun HomeScreen(modifier: Modifier = Modifier, onCreate: () -> Unit) {
         item { ToolCard(Icons.Default.PlayCircle, "Video import", "Choose a clip from your phone") }
         item { ToolCard(Icons.Default.PlayArrow, "Hindi voice preview", "Use the Hindi speech engine available on your device") }
         item { ToolCard(Icons.Default.Save, "Local drafts", "Save your script and selected video reference") }
-        item { ToolCard(Icons.Default.Palette, "Brand presets", "Reusable channel styling is planned next") }
+        item { ToolCard(Icons.Default.Palette, "Brand presets", "Save and reuse your channel style across Shorts") }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -310,6 +310,42 @@ private fun BrandScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+        val (previewBackgrounds, previewAccent) = BrandPresetStore.colors(palette)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(previewBackgrounds[0])),
+            shape = RoundedCornerShape(22.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    (name.ifBlank { "YOUR BRAND" }).uppercase().take(24),
+                    color = Color(previewAccent),
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 13.sp
+                )
+                Text("A NEW SHORT STARTS HERE", color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp)
+                Text(
+                    "Your story.\nYour style.",
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 27.sp,
+                    lineHeight = 32.sp
+                )
+                Text(
+                    tagline.ifBlank { "Create. Grow. Repeat." },
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 12.sp
+                )
+                Box(Modifier.fillMaxWidth().height(4.dp)) {
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        drawRoundRect(Color(previewAccent), cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f, 8f))
+                    }
+                }
+            }
+        }
+        Text("Preview updates as you change the name, tagline or palette.", color = Muted, fontSize = 11.sp)
         Button(onClick = {
             if (name.isBlank()) status = "Enter a brand name first."
             else {
