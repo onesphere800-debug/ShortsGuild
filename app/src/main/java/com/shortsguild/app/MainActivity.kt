@@ -269,6 +269,24 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
             Text("The image remains the visual reference for the generated clip.", color = Muted, fontSize = 12.sp)
         }
         OutlinedButton(onClick = {
+            activeProjectId = null
+            script = ""
+            imageUri = null
+            mode = "script"
+            scenePlan = ""
+            exportedUri = null
+            prefs.edit()
+                .remove("active_project_id")
+                .putString("script", "")
+                .remove("image_uri")
+                .putString("creation_mode", "script")
+                .apply()
+            status = "New project started. Your saved projects remain unchanged."
+        }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Add, contentDescription = null)
+            Text("  New project")
+        }
+        OutlinedButton(onClick = {
             prefs.edit()
                 .putString("script", script)
                 .putString("image_uri", imageUri)
@@ -493,6 +511,9 @@ private fun LibraryScreen(modifier: Modifier = Modifier) {
                             }) { Text("Load project") }
                             TextButton(onClick = {
                                 ProjectDraftStore.delete(context, project.id)
+                                if (prefs.getString("active_project_id", null) == project.id) {
+                                    prefs.edit().remove("active_project_id").apply()
+                                }
                                 projects = ProjectDraftStore.all(context)
                             }) { Text("Delete") }
                         }
