@@ -4,6 +4,24 @@
 
 Keep provider credentials off Android devices. The Android app talks only to this backend; the backend validates requests, enforces usage limits, calls a configured video provider, and returns a job ID.
 
+## Zero-budget operating mode (product priority)
+
+The hard requirement is: no paid API, no paid hosting, no subscription, and no recurring bill for the project owner or end users. Do not claim hosted generative AI video is free unless a genuinely no-cost compute source is available and its terms permit this use.
+
+### Default launch design: on-device Short maker
+
+- Make the Android app itself free and keep the core workflow offline-first.
+- Generate one finished Short per day locally on the user's own Android device using a lightweight template renderer: text/scene cards, user-selected photos, simple pan/zoom and transitions, subtitles, and locally available text-to-speech where supported.
+- Do not upload user media by default. Do not require a backend account for local rendering.
+- Keep output limits and a daily local free-use allowance configurable. Be transparent that a purely local daily limit can be reset by reinstalling/clearing app data; enforceable cross-device limits require a server and therefore additional infrastructure.
+- Do not describe template-based motion or photo animation as AI-generated video. Label it clearly as “Local Short Maker” until a genuine video-generation model is running.
+- Optional generative AI can be added only when a verified no-cost compute grant/community host is available, with permission to use it, stable capacity, and no hidden charges. If it is unavailable, the app must continue to make Shorts locally.
+- Never use a free trial, credit card billing, paid fallback, or user's compute without clear consent.
+
+### What zero-cost can and cannot mean
+
+Zero subscription/API/hosting spend is achievable for a local-first editor, but the user still supplies their phone, storage, battery, and internet connection for optional downloads. Fully generative video on a remote GPU cannot be promised at zero cost or guaranteed availability.
+
 ## Open-source-first video engine
 
 Preferred first engine: **Wan2.2-TI2V-5B**, self-hosted behind the ShortsGuild backend.
