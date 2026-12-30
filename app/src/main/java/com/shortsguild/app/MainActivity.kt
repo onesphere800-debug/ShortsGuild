@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShortsGuildApp() {
     var tab by remember { mutableIntStateOf(0) }
