@@ -86,7 +86,7 @@ fun ShortsGuildApp() {
                 1 -> CreateScreen(Modifier.padding(padding))
                 2 -> LibraryScreen(Modifier.padding(padding))
                 3 -> SimpleScreen(Modifier.padding(padding), "Brand identity", "Reusable channel styling is coming in the next build.", listOf("Logo and watermark", "Fonts and colours", "Intro and outro", "Reusable templates"))
-                else -> SimpleScreen(Modifier.padding(padding), "Publish planner", "YouTube connection and scheduled uploads will be added after OAuth setup.", listOf("Connect YouTube channel", "Set title and description", "Choose audience setting", "Select publish date and time", "Review upload status"))
+                else -> PublishReviewScreen(Modifier.padding(padding))
             }
         }
     }
@@ -247,6 +247,84 @@ private fun LibraryScreen(modifier: Modifier = Modifier) {
         }
         Text("Drafts are currently stored locally on this device, not synced to cloud storage.", color = Muted, fontSize = 12.sp)
     }
+}
+
+@Composable
+private fun PublishReviewScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("shortsguild_drafts", android.content.Context.MODE_PRIVATE) }
+    val savedScript = prefs.getString("script", "") ?: ""
+    var title by rememberSaveable { mutableStateOf(suggestTitle(savedScript)) }
+    var description by rememberSaveable { mutableStateOf(suggestDescription(savedScript)) }
+    var hashtags by rememberSaveable { mutableStateOf(suggestHashtags(savedScript)) }
+    var publishTime by rememberSaveable { mutableStateOf("Choose date and time in YouTube before scheduling") }
+    var approved by rememberSaveable { mutableStateOf(false) }
+    var status by rememberSaveable { mutableStateOf("Metadata suggestions are generated on this device. Review and edit them.") }
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Publish preview", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Auto-generated metadata • Review before upload", color = Muted)
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("THUMBNAIL CONCEPT", color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(title.ifBlank { "Your Short title" }, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                Text("9:16 • ShortsGuild", color = Muted, fontSize = 12.sp)
+                Text("A thumbnail image will be rendered from the finished video in the export pipeline.", color = Muted, fontSize = 11.sp)
+            }
+        }
+        OutlinedTextField(value = title, onValueChange = { title = it; approved = false }, label = { Text("Suggested title") }, modifier = Modifier.fillMaxWidth(), singleLine = false)
+        OutlinedTextField(value = description, onValueChange = { description = it; approved = false }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+        OutlinedTextField(value = hashtags, onValueChange = { hashtags = it; approved = false }, label = { Text("Hashtags") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedTextField(value = publishTime, onValueChange = { publishTime = it; approved = false }, label = { Text("Planned publish time") }, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Audience: Not made for kids (please verify)", modifier = Modifier.weight(1f), fontSize = 13.sp)
+        }
+        OutlinedButton(onClick = {
+            val prompt = "Create YouTube Shorts metadata in Hindi/English for this script. Return a catchy title, concise description, relevant hashtags, and thumbnail text. Do not invent facts.\n\n$savedScript"
+            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, prompt) }
+            context.startActivity(Intent.createChooser(send, "Continue with ChatGPT"))
+        }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.AutoAwesome, contentDescription = null)
+            Text("  Send script prompt to ChatGPT")
+        }
+        Button(onClick = {
+            if (title.isBlank() || savedScript.isBlank()) {
+                status = "Save a script in Creator Studio and add a title before approval."
+                approved = false
+            } else {
+                approved = true
+                prefs.edit().putString("publish_title", title).putString("publish_description", description)
+                    .putString("publish_hashtags", hashtags).putString("publish_time", publishTime)
+                    .putBoolean("publish_approved", true).apply()
+                status = "Preview approved on this device. YouTube upload is not connected yet; OAuth setup is still required."
+            }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Save, contentDescription = null)
+            Text("  Approve preview")
+        }
+        if (approved) Text("Preview approved", color = Violet, fontWeight = FontWeight.Bold)
+        Text(status, color = Muted, fontSize = 12.sp)
+        Text("This step saves your approval locally only. It does not upload or schedule a YouTube video yet.", color = Muted, fontSize = 11.sp)
+    }
+}
+
+private fun suggestTitle(script: String): String {
+    val clean = script.replace(Regex("\\s+"), " ").trim()
+    if (clean.isBlank()) return ""
+    val firstSentence = clean.split(Regex("[.!?।]")).firstOrNull()?.trim().orEmpty()
+    return (if (firstSentence.isBlank()) clean else firstSentence).take(65)
+        .let { if (it.isBlank()) "" else "$it | #Shorts" }
+}
+
+private fun suggestDescription(script: String): String {
+    val clean = script.replace(Regex("\\s+"), " ").trim()
+    return if (clean.isBlank()) "" else clean.take(350) + if (clean.length > 350) "…" else ""
+}
+
+private fun suggestHashtags(script: String): String {
+    val words = Regex("[\\p{L}]{4,}").findAll(script.lowercase())
+        .map { it.value }.distinct().take(4).toList()
+    return (words.map { "#$it" } + listOf("#Shorts", "#YouTubeShorts")).distinct().joinToString(" ")
 }
 
 @Composable
