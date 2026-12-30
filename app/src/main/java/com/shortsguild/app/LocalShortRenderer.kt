@@ -126,7 +126,7 @@ object LocalShortRenderer {
     private fun drawScene(text: String, index: Int, count: Int, brand: BrandPreset?): Bitmap {
         val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val (backgrounds, accentColor) = BrandPresetStore.colors(brand?.palette ?: "Midnight Violet")
+        val (backgrounds, accentColor) = brand?.let { BrandPresetStore.colors(it) } ?: BrandPresetStore.colors("Midnight Violet")
         canvas.drawColor(backgrounds[index % backgrounds.size])
 
         val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
