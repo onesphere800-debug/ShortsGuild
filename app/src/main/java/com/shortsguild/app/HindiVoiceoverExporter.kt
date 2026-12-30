@@ -34,6 +34,7 @@ object HindiVoiceoverExporter {
     private data class EncodedSample(val bytes: ByteArray, val ptsUs: Long, val flags: Int)
 
     fun render(context: Context, script: String): String {
+        AppContextHolder.context = context.applicationContext
         require(script.isNotBlank()) { "Please enter a script first." }
         val wav = File(context.cacheDir, "shortsguild_voiceover_${System.currentTimeMillis()}.wav")
         var sourceVideo: String? = null
@@ -258,7 +259,7 @@ object HindiVoiceoverExporter {
                         out.position(info.offset)
                         out.limit(info.offset + info.size)
                         out.get(copy)
-                        samples.add(EncodedSample(copy, info.presentationTimeUs, info.flags))
+                        samples.add(EncodedSample(copy, info.presentationTimeUs, 0))
                     }
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputEos = true
                     encoder.releaseOutputBuffer(outIndex, false)
