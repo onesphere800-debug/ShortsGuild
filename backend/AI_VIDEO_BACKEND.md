@@ -4,15 +4,28 @@
 
 Keep provider credentials off Android devices. The Android app talks only to this backend; the backend validates requests, enforces usage limits, calls a configured video provider, and returns a job ID.
 
-## Cost-first provider strategy
+## Open-source-first video engine
 
-Provider pricing changes frequently. As checked on 30 December 2026, public pricing pages list low-cost model options such as Hailuo 3 Lite on Runway Dev (listed from USD 0.03/second at 480p) and H3 Max Turbo on fal (listed at USD 0.025/second). These are usage charges, not a promise of free generation. Verify the live price, model availability, output limits, and account requirements before enabling a model.
+Preferred first engine: **Wan2.2-TI2V-5B**, self-hosted behind the ShortsGuild backend.
 
-Sources:
-- https://dev.runwayml.com/pricing
-- https://fal.ai/pricing
+Why this choice:
+- The official Wan2.2 repository lists TI2V-5B as a unified text-to-video and image-to-video model, with 720p/24fps support.
+- The Hugging Face model card identifies the T2V model family with an Apache-2.0 licence. Check the exact TI2V-5B model card and all dependency licences again before public/commercial launch.
+- Running the model on infrastructure we control avoids a per-request commercial inference API fee. It is not literally zero-cost: GPU hosting, electricity, storage, bandwidth, and maintenance still cost money.
+- Do not run inference on the Android phone. Queue jobs on a GPU worker and keep model weights and credentials server-side.
 
-Start with a provider adapter so ShortsGuild can switch models without changing Android screens. Do not promise unlimited free AI video generation: hosted video inference generally has a per-generation cost. Use a disabled-by-default provider configuration until an owner has deliberately added a valid server-side credential and budget.
+Official references:
+- Wan2.2 code and model variants: https://github.com/Wan-Video/Wan2.2
+- Wan2.2 T2V model card and licence: https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B
+
+Implementation approach:
+1. Keep the existing provider adapter interface.
+2. Add a Wan2.2 worker adapter for text-to-video and image-to-video.
+3. Deploy the worker only when a suitable GPU host is configured; until then, return a clear `generation_unavailable` status rather than silently calling a paid API.
+4. Start with one 5-second vertical clip per user per day, with a global GPU-hour / spend cap and a queue to prevent overload.
+5. Measure real generation time and cost per successful clip before promising the free daily allowance publicly.
+
+Alternatives such as LTX-Video have multiple model variants and licence terms; do not assume every “open” model is OSI-style open source or commercially unrestricted. Review the exact version's licence before choosing it.
 
 ## Android-to-backend API contract
 
