@@ -87,7 +87,7 @@ fun ShortsGuildApp() {
                 0 -> HomeScreen(Modifier.padding(padding)) { tab = 1 }
                 1 -> CreateScreen(Modifier.padding(padding))
                 2 -> LibraryScreen(Modifier.padding(padding))
-                3 -> SimpleScreen(Modifier.padding(padding), "Brand identity", "Reusable channel styling is coming in the next build.", listOf("Logo and watermark", "Fonts and colours", "Intro and outro", "Reusable templates"))
+                3 -> BrandScreen(Modifier.padding(padding))
                 else -> PublishReviewScreen(Modifier.padding(padding))
             }
         }
@@ -145,6 +145,9 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
     var status by rememberSaveable { mutableStateOf("Choose a creation method to begin.") }
     var exporting by remember { mutableStateOf(false) }
     var exportedUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var brandList by remember { mutableStateOf(BrandPresetStore.all(context)) }
+    var selectedBrandName by rememberSaveable { mutableStateOf(prefs.getString("selected_brand", "") ?: "") }
+    val selectedBrand = brandList.firstOrNull { it.name == selectedBrandName }
     var ttsReady by remember { mutableStateOf(false) }
     val speechController = remember { HindiSpeechController(context) { ready -> ttsReady = ready } }
     DisposableEffect(speechController) { onDispose { speechController.close() } }
@@ -160,7 +163,21 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Text("AI Video Studio", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Your main workflow: turn a script or a still image into a Short.", color = Muted)
+        Text("Create a Short, then reuse a saved brand identity on every future video.", color = Muted)
+        if (brandList.isNotEmpty()) {
+            var brandMenu by remember { mutableStateOf(false) }
+            Text("Apply saved brand", fontWeight = FontWeight.SemiBold)
+            Box {
+                OutlinedButton(onClick = { brandMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (selectedBrand == null) "No brand selected" else selectedBrand.name)
+                }
+                DropdownMenu(expanded = brandMenu, onDismissRequest = { brandMenu = false }) {
+                    DropdownMenuItem(text = { Text("No brand") }, onClick = { selectedBrandName = ""; prefs.edit().remove("selected_brand").apply(); brandMenu = false })
+                    brandList.forEach { preset -> DropdownMenuItem(text = { Text(preset.name) }, onClick = { selectedBrandName = preset.name; prefs.edit().putString("selected_brand", preset.name).apply(); brandMenu = false }) }
+                }
+            }
+            Text("The selected brand will be applied to exported scenes.", color = Muted, fontSize = 11.sp)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = mode == "script", onClick = { mode = "script" }, label = { Text("Script to Video") })
             FilterChip(selected = mode == "image", onClick = { mode = "image" }, label = { Text("Image to Video") })
@@ -204,7 +221,7 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
                     status = "Rendering your MP4 on this phone. Please keep ShortsGuild open."
                     Executors.newSingleThreadExecutor().execute {
                         try {
-                            val result = HindiVoiceoverExporter.render(context.applicationContext, script)
+                            val result = HindiVoiceoverExporter.render(context.applicationContext, script, selectedBrand)
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
                                 exporting = false
                                 exportedUri = result
@@ -258,7 +275,77 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
             Text("  Save draft")
         }
         Text(status, color = Muted, fontSize = 12.sp)
-        Text("Export creates a 9:16 scene-card MP4 with timed captions and Hindi narration from your phone’s installed Text-to-Speech voice. It is not generative AI footage. Hindi voice data and AAC encoding support depend on your device.", color = Muted, fontSize = 11.sp)
+        Text("Export creates a 9:16 scene-card MP4 with timed captions and Hindi narration. If selected, your saved brand colours, name and tagline are reused. This is not generative AI footage.", color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun BrandScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var presets by remember { mutableStateOf(BrandPresetStore.all(context)) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var tagline by rememberSaveable { mutableStateOf("Create. Grow. Repeat.") }
+    var palette by rememberSaveable { mutableStateOf(BrandPresetStore.palettes.first()) }
+    var status by remember { mutableStateOf("Save a style once, then reuse it for every new Short.") }
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Text("Your Brand Projects", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Turn a video look you love into a reusable brand preset.", color = Muted)
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Brand / project name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = tagline, onValueChange = { tagline = it }, label = { Text("Tagline / footer text") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Text("Visual style", fontWeight = FontWeight.SemiBold)
+        BrandPresetStore.palettes.forEach { option ->
+            val (_, accent) = BrandPresetStore.colors(option)
+            Card(
+                onClick = { palette = option },
+                colors = CardDefaults.cardColors(containerColor = if (palette == option) Panel else Ink),
+                border = if (palette == option) androidx.compose.foundation.BorderStroke(1.dp, Violet) else null
+            ) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(34.dp).padding(2.dp), contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawCircle(Color(accent)) }
+                    }
+                    Text(option, Modifier.weight(1f).padding(start = 12.dp), fontWeight = FontWeight.Medium)
+                    if (palette == option) Icon(Icons.Default.Save, contentDescription = "Selected", tint = Violet)
+                }
+            }
+        }
+        Button(onClick = {
+            if (name.isBlank()) status = "Enter a brand name first."
+            else {
+                BrandPresetStore.save(context, BrandPreset(name.trim(), palette, tagline.trim().ifBlank { "Create. Grow. Repeat." }))
+                presets = BrandPresetStore.all(context)
+                status = "Brand project saved. Select it in Creator Studio for future exports."
+                name = ""
+            }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Save, contentDescription = null)
+            Text("  Save brand project")
+        }
+        Text(status, color = Muted, fontSize = 12.sp)
+        Text("Saved brand projects", fontWeight = FontWeight.Bold)
+        if (presets.isEmpty()) EmptyState("No brand projects yet", "Create a name, choose a style and save your first brand.")
+        presets.forEach { preset ->
+            val (_, accent) = BrandPresetStore.colors(preset.palette)
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(preset.name, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Text(preset.palette, color = Color(accent), fontSize = 11.sp)
+                    }
+                    Text(preset.tagline, color = Muted, fontSize = 12.sp)
+                    TextButton(onClick = {
+                        BrandPresetStore.delete(context, preset.name)
+                        presets = BrandPresetStore.all(context)
+                        if (context.getSharedPreferences("shortsguild_drafts", android.content.Context.MODE_PRIVATE).getString("selected_brand", "") == preset.name) {
+                            context.getSharedPreferences("shortsguild_drafts", android.content.Context.MODE_PRIVATE).edit().remove("selected_brand").apply()
+                        }
+                        status = "Brand project deleted."
+                    }) { Text("Delete brand") }
+                }
+            }
+        }
+        Text("Brand presets are saved on this phone. Cloud sync and automatic extraction of a style from an imported video are not implemented yet; choose the matching style here to save it.", color = Muted, fontSize = 11.sp)
     }
 }
 
