@@ -39,15 +39,18 @@ object HindiVoiceoverExporter {
         val wav = File(context.cacheDir, "shortsguild_voiceover_${System.currentTimeMillis()}.wav")
         var sourceVideo: String? = null
         try {
-            synthesizeHindi(script, wav)
-            sourceVideo = LocalShortRenderer.render(context, script, brand)
-            return muxVoiceover(context, Uri.parse(sourceVideo), wav)
+            synthesizeHindi(context.applicationContext, script, wav)
+            sourceVideo = LocalShortRenderer.render(context.applicationContext, script, brand)
+            return muxVoiceover(context.applicationContext, Uri.parse(sourceVideo), wav)
         } finally {
             wav.delete()
+            sourceVideo?.let { uriString ->
+                try { context.contentResolver.delete(Uri.parse(uriString), null, null) } catch (_: Exception) {}
+            }
         }
     }
 
-    private fun synthesizeHindi(text: String, output: File) {
+    private fun synthesizeHindi(context: Context, text: String, output: File) {
         val ready = CountDownLatch(1)
         val finished = CountDownLatch(1)
         var engine: TextToSpeech? = null
@@ -55,7 +58,7 @@ object HindiVoiceoverExporter {
         var synthStatus = TextToSpeech.ERROR
         val utteranceId = "shortsguild-export-${System.currentTimeMillis()}"
         try {
-            engine = TextToSpeechHolder.create { status ->
+            engine = TextToSpeech(context.applicationContext) { status ->
                 initStatus = status
                 ready.countDown()
             }
@@ -81,16 +84,6 @@ object HindiVoiceoverExporter {
             try { engine?.stop() } catch (_: Exception) {}
             try { engine?.shutdown() } catch (_: Exception) {}
         }
-    }
-
-    private object TextToSpeechHolder {
-        fun create(onInit: (Int) -> Unit): TextToSpeech =
-            TextToSpeech(AppContextHolder.context, onInit)
-    }
-
-    // Set only for the duration of a render call; avoids retaining an Activity.
-    private object AppContextHolder {
-        lateinit var context: Context
     }
 
     private fun muxVoiceover(context: Context, videoUri: Uri, wavFile: File): String {
@@ -125,7 +118,8 @@ object HindiVoiceoverExporter {
             muxer.start()
             started = true
 
-            val videoBuffer = ByteBuffer.allocate(1024 * 1024)
+            // Encoded AVC samples are normally small at 360x640; keep headroom for device variation.
+            val videoBuffer = ByteBuffer.allocate(4 * 1024 * 1024)
             val info = MediaCodec.BufferInfo()
             var videoPts = extractor.sampleTime
             var audioIndex = 0
