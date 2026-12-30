@@ -292,14 +292,20 @@ private fun BrandScreen(modifier: Modifier = Modifier) {
     val videoStylePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             status = "Sampling colours from the selected video…"
-            try {
-                val sampled = BrandVideoStyleExtractor.extract(context, uri)
-                importedBackgrounds = sampled.first
-                importedAccent = sampled.second
-                palette = "Imported video colours"
-                status = "Video colours sampled. Review the preview, then save this brand project."
-            } catch (error: Throwable) {
-                status = "Could not sample this video: ${error.message ?: "Unsupported video format."}"
+            Executors.newSingleThreadExecutor().execute {
+                try {
+                    val sampled = BrandVideoStyleExtractor.extract(context.applicationContext, uri)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        importedBackgrounds = sampled.first
+                        importedAccent = sampled.second
+                        palette = "Imported video colours"
+                        status = "Video colours sampled. Review the preview, then save this brand project."
+                    }
+                } catch (error: Throwable) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        status = "Could not sample this video: ${error.message ?: "Unsupported video format."}"
+                    }
+                }
             }
         }
     }
