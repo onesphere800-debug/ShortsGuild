@@ -147,6 +147,7 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
     var exportedUri by rememberSaveable { mutableStateOf<String?>(null) }
     var brandList by remember { mutableStateOf(BrandPresetStore.all(context)) }
     var selectedBrandName by rememberSaveable { mutableStateOf(prefs.getString("selected_brand", "") ?: "") }
+    var activeProjectId by rememberSaveable { mutableStateOf(prefs.getString("active_project_id", null)) }
     val selectedBrand = brandList.firstOrNull { it.name == selectedBrandName }
     var ttsReady by remember { mutableStateOf(false) }
     val speechController = remember { HindiSpeechController(context) { ready -> ttsReady = ready } }
@@ -275,10 +276,11 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
                 .putString("selected_brand", selectedBrandName)
                 .apply()
             val projectTitle = suggestTitle(script).ifBlank { "Untitled Short" }
+            val projectId = activeProjectId ?: java.util.UUID.randomUUID().toString()
             ProjectDraftStore.save(
                 context,
                 ProjectDraft(
-                    id = java.util.UUID.randomUUID().toString(),
+                    id = projectId,
                     title = projectTitle,
                     script = script,
                     imageUri = imageUri,
@@ -287,6 +289,8 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
                     updatedAt = System.currentTimeMillis()
                 )
             )
+            activeProjectId = projectId
+            prefs.edit().putString("active_project_id", projectId).apply()
             status = "Project saved to your Library on this device."
         }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Save, contentDescription = null)
@@ -483,6 +487,7 @@ private fun LibraryScreen(modifier: Modifier = Modifier) {
                                     .putString("image_uri", project.imageUri)
                                     .putString("creation_mode", project.mode)
                                     .putString("selected_brand", project.brandName)
+                                    .putString("active_project_id", project.id)
                                     .apply()
                                 android.widget.Toast.makeText(context, "Project loaded. Open the Create tab to continue.", android.widget.Toast.LENGTH_LONG).show()
                             }) { Text("Load project") }
