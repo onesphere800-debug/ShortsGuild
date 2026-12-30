@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Home
@@ -170,7 +171,7 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
             Text("ShortsGuild will turn this script into a sequence of visual scenes.", color = Muted, fontSize = 12.sp)
             Button(onClick = {
                 val parts = script.split(Regex("(?<=[.!?।])\\s+|\\n+")).map { it.trim() }.filter { it.isNotBlank() }
-                scenePlan = parts.mapIndexed { i, part -> "Scene ${i + 1}: $part" }.joinToString("\\n\\n")
+                scenePlan = parts.mapIndexed { i, part -> "Scene ${i + 1}: $part" }.joinToString("\n\n")
                 status = if (parts.isEmpty()) "Add a script first." else "Scene outline prepared. AI rendering requires a connected video-generation service."
             }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.AutoAwesome, contentDescription = null)
