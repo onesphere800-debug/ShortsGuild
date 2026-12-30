@@ -93,3 +93,22 @@ The values above are conservative development guardrails, not a promise of provi
 ## Current implementation status
 
 This document defines the integration boundary only. It does not connect a live provider or generate a video. The Android app's current scene planner and image picker remain local features until the backend is deployed, authenticated, and configured.
+
+
+## Free plan: one finished Short per user per day
+
+Product requirement: every eligible user gets one successful AI-generated Short per calendar day at no charge to that user. The quota is enforced by the backend, not by the Android app.
+
+### Quota rules
+
+- Default allowance: 1 completed video per user per day (not one per prompt attempt).
+- Use a server-side account identity and a database uniqueness constraint for (user_id, quota_date) to prevent reinstalling the app or changing devices from resetting the allowance.
+- Reserve the daily slot atomically when a job is accepted. Release it if the provider definitively fails or the job is cancelled before processing; do not charge the user for failed jobs.
+- A successful job consumes that day's free allowance. Repeated taps and network retries must return the existing job rather than create duplicate paid jobs (idempotency key).
+- Set a strict maximum duration, resolution, and output size for the free tier. Start with a short 5-second 480p vertical clip; review actual provider costs before enabling it.
+- No automatic paid fallback. If the free allowance is used, show the next reset time and stop. Never silently bill the user.
+- Add per-account and global spend caps, abuse/rate limits, and an operator kill switch. The backend must reject new jobs when its daily spend cap is reached.
+
+### Important cost distinction
+
+“One free video per day” means free to the user, not free to operate. AI video generation providers may charge ShortsGuild for each job. The feature must remain disabled until a provider, sustainable budget, and funding method are configured. Do not advertise this as unlimited or guaranteed until the backend budget can reliably cover the quota.
