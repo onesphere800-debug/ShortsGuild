@@ -42,6 +42,8 @@ private val Panel = Color(0xFF1B2030)
 private val Violet = Color(0xFF9B8CFF)
 private val Muted = Color(0xFFA7AEC2)
 
+private val ShortsGuildBackgroundExecutor = Executors.newSingleThreadExecutor()
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -220,7 +222,7 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
                     exporting = true
                     exportedUri = null
                     status = "Rendering your MP4 on this phone. Please keep ShortsGuild open."
-                    Executors.newSingleThreadExecutor().execute {
+                    ShortsGuildBackgroundExecutor.execute {
                         try {
                             val result = HindiVoiceoverExporter.render(context.applicationContext, script, selectedBrand)
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -332,7 +334,7 @@ private fun BrandScreen(modifier: Modifier = Modifier) {
     val videoStylePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             status = "Sampling colours from the selected video…"
-            Executors.newSingleThreadExecutor().execute {
+            ShortsGuildBackgroundExecutor.execute {
                 try {
                     val sampled = BrandVideoStyleExtractor.extract(context.applicationContext, uri)
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
