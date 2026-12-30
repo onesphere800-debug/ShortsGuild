@@ -204,11 +204,11 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
                     status = "Rendering your MP4 on this phone. Please keep ShortsGuild open."
                     Executors.newSingleThreadExecutor().execute {
                         try {
-                            val result = LocalShortRenderer.render(context.applicationContext, script)
+                            val result = HindiVoiceoverExporter.render(context.applicationContext, script)
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
                                 exporting = false
                                 exportedUri = result
-                                status = "MP4 exported successfully to Movies/ShortsGuild."
+                                status = "MP4 with Hindi voiceover exported to Movies/ShortsGuild."
                             }
                         } catch (error: Throwable) {
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -221,7 +221,7 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Default.PlayCircle, contentDescription = null)
-                Text(if (exporting) "  Rendering MP4…" else "  Export MP4 on this phone")
+                Text(if (exporting) "  Rendering video + Hindi voice…" else "  Export MP4 with Hindi voiceover")
             }
             exportedUri?.let { savedUri ->
                 OutlinedButton(onClick = {
@@ -258,7 +258,7 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
             Text("  Save draft")
         }
         Text(status, color = Muted, fontSize = 12.sp)
-        Text("Local export creates an actual 9:16 MP4 scene-card video with your script text. It is not generative AI footage; image animation and voiceover mixed into the MP4 are still pending.", color = Muted, fontSize = 11.sp)
+        Text("Export creates a 9:16 scene-card MP4 with timed captions and Hindi narration from your phone’s installed Text-to-Speech voice. It is not generative AI footage. Hindi voice data and AAC encoding support depend on your device.", color = Muted, fontSize = 11.sp)
     }
 }
 
