@@ -137,16 +137,11 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
     var status by rememberSaveable { mutableStateOf("Your draft is stored on this device.") }
     var ttsReady by remember { mutableStateOf(false) }
 
-    val speechEngine = remember {
-        TextToSpeech(context) { result ->
-            if (result == TextToSpeech.SUCCESS) {
-                val languageResult = speechEngineLanguagePlaceholder()
-                ttsReady = languageResult
-            }
-        }
+    val speechController = remember {
+        HindiSpeechController(context) { ready -> ttsReady = ready }
     }
-    DisposableEffect(speechEngine) {
-        onDispose { speechEngine.stop(); speechEngine.shutdown() }
+    DisposableEffect(speechController) {
+        onDispose { speechController.close() }
     }
 
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -189,7 +184,7 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
                 } else if (!ttsReady) {
                     status = "Hindi speech engine is not ready. Check Hindi voice data in your phone settings."
                 } else {
-                    speechEngine.speak(script, TextToSpeech.QUEUE_FLUSH, null, "shortsguild-preview")
+                    speechController.speak(script)
                     status = "Playing voice preview using your phone's Hindi TTS voice."
                 }
             },
@@ -286,4 +281,33 @@ private fun Step(number: String, label: String) {
     }
 }
 
-private fun speechEngineLanguagePlaceholder(): Boolean = true
+private class HindiSpeechController(
+    context: android.content.Context,
+    private val onReady: (Boolean) -> Unit
+) {
+    private lateinit var engine: TextToSpeech
+
+    init {
+        engine = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val languageStatus = engine.setLanguage(Locale("hi", "IN"))
+                onReady(languageStatus >= TextToSpeech.LANG_AVAILABLE)
+            } else {
+                onReady(false)
+            }
+        }
+    }
+
+    fun speak(text: String) {
+        if (::engine.isInitialized && text.isNotBlank()) {
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "shortsguild-preview")
+        }
+    }
+
+    fun close() {
+        if (::engine.isInitialized) {
+            engine.stop()
+            engine.shutdown()
+        }
+    }
+}
