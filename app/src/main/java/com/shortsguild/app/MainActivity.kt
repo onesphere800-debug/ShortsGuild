@@ -222,19 +222,26 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
 private fun LibraryScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("shortsguild_drafts", android.content.Context.MODE_PRIVATE) }
-    val script = remember { prefs.getString("script", null) }
-    val video = remember { prefs.getString("video_uri", null) }
+    var script by remember { mutableStateOf(prefs.getString("script", null)) }
+    var imageUri by remember { mutableStateOf(prefs.getString("image_uri", null)) }
+    var creationMode by remember { mutableStateOf(prefs.getString("creation_mode", "script") ?: "script") }
+    LaunchedEffect(Unit) {
+        script = prefs.getString("script", null)
+        imageUri = prefs.getString("image_uri", null)
+        creationMode = prefs.getString("creation_mode", "script") ?: "script"
+    }
     Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Your Library", fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("Draft saved on this phone", color = Muted)
-        if (script.isNullOrBlank() && video.isNullOrBlank()) {
+        if (script.isNullOrBlank() && imageUri.isNullOrBlank()) {
             EmptyState("No saved draft", "Create a Short and tap Save draft to see it here.")
         } else {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Latest draft", fontWeight = FontWeight.Bold)
-                    Text(script ?: "No script saved", color = Muted, maxLines = 5)
-                    Text(if (video == null) "No video attached" else "Video reference saved", color = Violet, fontSize = 12.sp)
+                    Text(if (creationMode == "image") "Image-to-video draft" else "Script-to-video draft", color = Violet, fontSize = 12.sp)
+                    Text(script?.takeIf { it.isNotBlank() } ?: "No script saved", color = Muted, maxLines = 5)
+                    Text(if (imageUri == null) "No reference image attached" else "Reference image saved", color = Violet, fontSize = 12.sp)
                 }
             }
         }
