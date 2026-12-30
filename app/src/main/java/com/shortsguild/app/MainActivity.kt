@@ -268,11 +268,29 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
             Text("The image remains the visual reference for the generated clip.", color = Muted, fontSize = 12.sp)
         }
         OutlinedButton(onClick = {
-            prefs.edit().putString("script", script).putString("image_uri", imageUri).putString("creation_mode", mode).apply()
-            status = "Draft saved on this device."
+            prefs.edit()
+                .putString("script", script)
+                .putString("image_uri", imageUri)
+                .putString("creation_mode", mode)
+                .putString("selected_brand", selectedBrandName)
+                .apply()
+            val projectTitle = suggestTitle(script).ifBlank { "Untitled Short" }
+            ProjectDraftStore.save(
+                context,
+                ProjectDraft(
+                    id = java.util.UUID.randomUUID().toString(),
+                    title = projectTitle,
+                    script = script,
+                    imageUri = imageUri,
+                    mode = mode,
+                    brandName = selectedBrandName,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+            status = "Project saved to your Library on this device."
         }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Save, contentDescription = null)
-            Text("  Save draft")
+            Text("  Save project to Library")
         }
         Text(status, color = Muted, fontSize = 12.sp)
         Text("Export creates a 9:16 scene-card MP4 with timed captions and Hindi narration. If selected, your saved brand colours, name and tagline are reused. This is not generative AI footage.", color = Muted, fontSize = 11.sp)
@@ -438,30 +456,46 @@ private fun BrandScreen(modifier: Modifier = Modifier) {
 private fun LibraryScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("shortsguild_drafts", android.content.Context.MODE_PRIVATE) }
-    var script by remember { mutableStateOf(prefs.getString("script", null)) }
-    var imageUri by remember { mutableStateOf(prefs.getString("image_uri", null)) }
-    var creationMode by remember { mutableStateOf(prefs.getString("creation_mode", "script") ?: "script") }
-    LaunchedEffect(Unit) {
-        script = prefs.getString("script", null)
-        imageUri = prefs.getString("image_uri", null)
-        creationMode = prefs.getString("creation_mode", "script") ?: "script"
-    }
-    Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    var projects by remember { mutableStateOf(ProjectDraftStore.all(context)) }
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Your Library", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Draft saved on this phone", color = Muted)
-        if (script.isNullOrBlank() && imageUri.isNullOrBlank()) {
-            EmptyState("No saved draft", "Create a Short and tap Save draft to see it here.")
+        Text("Saved projects on this phone", color = Muted)
+        if (projects.isEmpty()) {
+            EmptyState("No saved projects", "Create a Short and tap Save project to Library.")
         } else {
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Latest draft", fontWeight = FontWeight.Bold)
-                    Text(if (creationMode == "image") "Image-to-video draft" else "Script-to-video draft", color = Violet, fontSize = 12.sp)
-                    Text(script?.takeIf { it.isNotBlank() } ?: "No script saved", color = Muted, maxLines = 5)
-                    Text(if (imageUri == null) "No reference image attached" else "Reference image saved", color = Violet, fontSize = 12.sp)
+            projects.forEach { project ->
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(project.title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text(if (project.mode == "image") "Image-to-video project" else "Script-to-video project", color = Violet, fontSize = 12.sp)
+                        Text(project.script.ifBlank { "No script or motion prompt saved." }, color = Muted, maxLines = 4)
+                        Text(
+                            if (project.imageUri.isNullOrBlank()) "No reference image" else "Reference image attached",
+                            color = Muted,
+                            fontSize = 11.sp
+                        )
+                        if (project.brandName.isNotBlank()) Text("Brand: ${project.brandName}", color = Violet, fontSize = 11.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                prefs.edit()
+                                    .putString("script", project.script)
+                                    .putString("image_uri", project.imageUri)
+                                    .putString("creation_mode", project.mode)
+                                    .putString("selected_brand", project.brandName)
+                                    .apply()
+                                android.widget.Toast.makeText(context, "Project loaded. Open the Create tab to continue.", android.widget.Toast.LENGTH_LONG).show()
+                            }) { Text("Load project") }
+                            TextButton(onClick = {
+                                ProjectDraftStore.delete(context, project.id)
+                                projects = ProjectDraftStore.all(context)
+                            }) { Text("Delete") }
+                        }
+                    }
                 }
             }
         }
-        Text("Drafts are currently stored locally on this device, not synced to cloud storage.", color = Muted, fontSize = 12.sp)
+        Text("Projects are stored locally on this device. They are not synced or backed up to cloud storage.", color = Muted, fontSize = 12.sp)
     }
 }
 
