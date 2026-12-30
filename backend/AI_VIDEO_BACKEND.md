@@ -57,6 +57,20 @@ Zero-cost first version:
 - Do not scrape ChatGPT, automate its UI, reuse a user's ChatGPT session, or ask for ChatGPT passwords/cookies.
 - This is a user-mediated hand-off, not a direct API integration. A true in-app API connection is optional only if separately funded by legitimate API credits or a budget.
 
+## Publishing approval workflow (user selected option B)
+
+Publishing must be approval-first. Never upload or schedule automatically immediately after video generation.
+
+Before any upload, show a review screen containing:
+- Video preview and playback.
+- Title and description.
+- Selected YouTube channel.
+- Audience declaration (including the “not made for kids” choice for the user to verify).
+- Visibility and exact scheduled date/time in the user's local timezone.
+- A clear “Approve & schedule” action and a separate “Edit” action.
+
+Only after the user taps “Approve & schedule” may the app start OAuth-authorized upload and scheduling. Show progress and the final YouTube video link/status. If the user leaves the review screen or does not approve, do not upload anything. Keep a manual “Upload now” action separate from “Schedule”.
+
 ## YouTube upload and scheduled publishing
 
 Use the official YouTube Data API v3 with OAuth 2.0 authorization from each channel owner. Do not collect Google passwords. Store refresh tokens securely using Android Keystore-backed encrypted storage; request only the required YouTube upload scope, explain the permission, and allow disconnect/revoke.
