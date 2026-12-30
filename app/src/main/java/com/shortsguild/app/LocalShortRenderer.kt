@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.provider.MediaStore
@@ -50,13 +51,27 @@ object LocalShortRenderer {
                 ?: error("Could not open the video file.")
             muxer = MediaMuxer(outputDescriptor!!.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
 
+            val encoder = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+                .firstOrNull { info ->
+                    info.isEncoder && info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true) } &&
+                        info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).colorFormats.any {
+                            it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar ||
+                                it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
+                        }
+                } ?: error("This phone does not expose an AVC encoder with a supported YUV420 input format.")
+            val supportedFormats = encoder.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).colorFormats
+            val colorFormat = when {
+                supportedFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar) ->
+                    MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
+                else -> MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
+            }
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, WIDTH, HEIGHT).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar)
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
                 setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
                 setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             }
-            codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            codec = MediaCodec.createByCodecName(encoder.name)
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
 
@@ -71,12 +86,16 @@ object LocalShortRenderer {
                 if (frameNumber < totalFrames) {
                     val sceneIndex = frameNumber / (SECONDS_PER_SCENE * FPS)
                     val bitmap = drawScene(scenes[sceneIndex], sceneIndex, scenes.size, brand)
-                    bitmapToI420(bitmap, frame)
+                    bitmapToYuv420(bitmap, frame, colorFormat)
                     bitmap.recycle()
                     val inputIndex = codec.dequeueInputBuffer(10_000)
                     if (inputIndex >= 0) {
                         val input = codec.getInputBuffer(inputIndex) ?: error("Encoder input buffer unavailable.")
                         input.clear()
+                        if (input.remaining() < frame.size) {
+                            codec.releaseInputBuffer(inputIndex, false)
+                            error("This phone's video encoder input buffer is too small for a ShortsGuild frame.")
+                        }
                         input.put(frame)
                         val pts = frameNumber * 1_000_000L / FPS
                         codec.queueInputBuffer(inputIndex, 0, frame.size, pts, 0)
@@ -210,13 +229,16 @@ object LocalShortRenderer {
         return lines.ifEmpty { listOf(text) }.take(8)
     }
 
-    private fun bitmapToI420(bitmap: Bitmap, output: ByteArray) {
+    private fun bitmapToYuv420(bitmap: Bitmap, output: ByteArray, colorFormat: Int) {
         val pixels = IntArray(WIDTH * HEIGHT)
         bitmap.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
         val ySize = WIDTH * HEIGHT
+        val chromaSize = ySize / 4
         var yIndex = 0
-        var uIndex = ySize
-        var vIndex = ySize + ySize / 4
+        var chromaIndex = ySize
+        val planar = colorFormat == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
+        val uPlaneStart = ySize
+        val vPlaneStart = ySize + chromaSize
         for (row in 0 until HEIGHT) {
             for (col in 0 until WIDTH) {
                 val c = pixels[row * WIDTH + col]
@@ -226,8 +248,14 @@ object LocalShortRenderer {
                 if (row % 2 == 0 && col % 2 == 0) {
                     val u = ((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128
                     val v = ((112 * r - 94 * g - 18 * b + 128) shr 8) + 128
-                    output[uIndex++] = u.coerceIn(0, 255).toByte()
-                    output[vIndex++] = v.coerceIn(0, 255).toByte()
+                    if (planar) {
+                        val chromaOffset = (row / 2) * (WIDTH / 2) + col / 2
+                        output[uPlaneStart + chromaOffset] = u.coerceIn(0, 255).toByte()
+                        output[vPlaneStart + chromaOffset] = v.coerceIn(0, 255).toByte()
+                    } else {
+                        output[chromaIndex++] = u.coerceIn(0, 255).toByte()
+                        output[chromaIndex++] = v.coerceIn(0, 255).toByte()
+                    }
                 }
             }
         }
