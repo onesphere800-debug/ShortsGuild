@@ -19,9 +19,12 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -130,81 +133,87 @@ private fun HomeScreen(modifier: Modifier = Modifier, onCreate: () -> Unit) {
 private fun CreateScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("shortsguild_drafts", android.content.Context.MODE_PRIVATE) }
+    var mode by rememberSaveable { mutableStateOf("script") }
     var script by rememberSaveable {
-        mutableStateOf(prefs.getString("script", "नमस्कार! आज हम सीखेंगे कि छोटे-छोटे कदम भी बड़ी सफलता दिला सकते हैं।") ?: "")
+        mutableStateOf(prefs.getString("script", "") ?: "")
     }
-    var videoUri by rememberSaveable { mutableStateOf(prefs.getString("video_uri", null)) }
-    var status by rememberSaveable { mutableStateOf("Your draft is stored on this device.") }
+    var imageUri by rememberSaveable { mutableStateOf(prefs.getString("image_uri", null)) }
+    var scenePlan by rememberSaveable { mutableStateOf("") }
+    var status by rememberSaveable { mutableStateOf("Choose a creation method to begin.") }
     var ttsReady by remember { mutableStateOf(false) }
+    val speechController = remember { HindiSpeechController(context) { ready -> ttsReady = ready } }
+    DisposableEffect(speechController) { onDispose { speechController.close() } }
 
-    val speechController = remember {
-        HindiSpeechController(context) { ready -> ttsReady = ready }
-    }
-    DisposableEffect(speechController) {
-        onDispose { speechController.close() }
-    }
-
-    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: SecurityException) {
-                // Some document providers do not offer persistable grants.
-            }
-            videoUri = uri.toString()
-            status = "Video selected. Save draft to keep its reference."
+            try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            catch (_: SecurityException) { }
+            imageUri = uri.toString()
+            status = "Reference image selected. Save draft to keep it."
         }
     }
 
-    Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Creator Studio", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Step 1 · Select your clip and prepare narration.", color = Muted)
-        Button(onClick = { videoPicker.launch(arrayOf("video/*")) }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.PlayCircle, contentDescription = null)
-            Text("  Choose video from phone")
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Text("AI Video Studio", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Your main workflow: turn a script or a still image into a Short.", color = Muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = mode == "script", onClick = { mode = "script" }, label = { Text("Script to Video") })
+            FilterChip(selected = mode == "image", onClick = { mode = "image" }, label = { Text("Image to Video") })
         }
-        Text(
-            if (videoUri == null) "No video selected yet" else "Selected video: " + (android.net.Uri.parse(videoUri).lastPathSegment ?: "Video file"),
-            color = Muted,
-            fontSize = 12.sp
-        )
-        Text("Hindi voiceover script", fontWeight = FontWeight.SemiBold)
-        OutlinedTextField(
-            value = script,
-            onValueChange = { script = it },
-            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-            minLines = 5,
-            maxLines = 9,
-            placeholder = { Text("अपनी वीडियो की स्क्रिप्ट यहाँ लिखें...") }
-        )
-        Button(
-            onClick = {
-                if (script.isBlank()) {
-                    status = "Please enter a script first."
-                } else if (!ttsReady) {
-                    status = "Hindi speech engine is not ready. Check Hindi voice data in your phone settings."
-                } else {
-                    speechController.speak(script)
-                    status = "Playing voice preview using your phone's Hindi TTS voice."
+        if (mode == "script") {
+            Text("Your video script", fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = script, onValueChange = { script = it; scenePlan = "" },
+                modifier = Modifier.fillMaxWidth(), minLines = 7, maxLines = 12,
+                placeholder = { Text("Write the complete narration or story for your Short...") }
+            )
+            Text("ShortsGuild will turn this script into a sequence of visual scenes.", color = Muted, fontSize = 12.sp)
+            Button(onClick = {
+                val parts = script.split(Regex("(?<=[.!?।])\\s+|\\n+")).map { it.trim() }.filter { it.isNotBlank() }
+                scenePlan = parts.mapIndexed { i, part -> "Scene ${i + 1}: $part" }.joinToString("\\n\\n")
+                status = if (parts.isEmpty()) "Add a script first." else "Scene outline prepared. AI rendering requires a connected video-generation service."
+            }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = null)
+                Text("  Prepare scene plan")
+            }
+            if (scenePlan.isNotBlank()) {
+                Text("Scene breakdown", fontWeight = FontWeight.SemiBold)
+                Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                    Text(scenePlan, modifier = Modifier.padding(14.dp), color = Color.White)
                 }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = null)
-            Text("  Listen to Hindi voice preview")
+            }
+            OutlinedButton(onClick = {
+                if (script.isBlank()) status = "Write a script before voice preview."
+                else if (!ttsReady) status = "Hindi speech engine is not ready. Check Hindi voice data in phone settings."
+                else { speechController.speak(script); status = "Playing device Hindi voice preview." }
+            }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                Text("  Preview Hindi voice")
+            }
+        } else {
+            Text("Upload one reference image", fontWeight = FontWeight.SemiBold)
+            OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Image, contentDescription = null)
+                Text("  Choose image from phone")
+            }
+            Text(if (imageUri == null) "No image selected" else "Image selected: ${android.net.Uri.parse(imageUri).lastPathSegment ?: "Reference image"}", color = Muted, fontSize = 12.sp)
+            Text("Describe the motion and scene you want the AI to create.", fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = script, onValueChange = { script = it },
+                modifier = Modifier.fillMaxWidth(), minLines = 5, maxLines = 9,
+                placeholder = { Text("Example: Slowly zoom in, wind moves the trees, cinematic sunrise...") }
+            )
+            Text("The image remains the visual reference for the generated clip.", color = Muted, fontSize = 12.sp)
         }
-        OutlinedButton(
-            onClick = {
-                prefs.edit().putString("script", script).putString("video_uri", videoUri).apply()
-                status = "Draft saved on this device."
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        OutlinedButton(onClick = {
+            prefs.edit().putString("script", script).putString("image_uri", imageUri).putString("creation_mode", mode).apply()
+            status = "Draft saved on this device."
+        }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Save, contentDescription = null)
             Text("  Save draft")
         }
         Text(status, color = Muted, fontSize = 12.sp)
-        Text("Note: voice preview uses the Hindi voice installed on your Android device. Video rendering and timed subtitles are not enabled yet.", color = Muted, fontSize = 11.sp)
+        Text("AI video rendering is not connected yet. This build prepares the script/scene outline and image input; the next integration connects a video-generation API.", color = Muted, fontSize = 11.sp)
     }
 }
 
