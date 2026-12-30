@@ -28,7 +28,7 @@ object LocalShortRenderer {
     private const val SECONDS_PER_SCENE = 3
     private const val BIT_RATE = 1_000_000
 
-    fun render(context: Context, script: String): String {
+    fun render(context: Context, script: String, brand: BrandPreset? = null): String {
         val scenes = script.split(Regex("(?<=[.!?।])\\s+|\\n+"))
             .map { it.trim() }.filter { it.isNotBlank() }.take(20)
         require(scenes.isNotEmpty()) { "Please add a script before exporting." }
@@ -70,7 +70,7 @@ object LocalShortRenderer {
             while (!outputDone) {
                 if (frameNumber < totalFrames) {
                     val sceneIndex = frameNumber / (SECONDS_PER_SCENE * FPS)
-                    val bitmap = drawScene(scenes[sceneIndex], sceneIndex, scenes.size)
+                    val bitmap = drawScene(scenes[sceneIndex], sceneIndex, scenes.size, brand)
                     bitmapToI420(bitmap, frame)
                     bitmap.recycle()
                     val inputIndex = codec.dequeueInputBuffer(10_000)
@@ -123,26 +123,26 @@ object LocalShortRenderer {
         }
     }
 
-    private fun drawScene(text: String, index: Int, count: Int): Bitmap {
+    private fun drawScene(text: String, index: Int, count: Int, brand: BrandPreset?): Bitmap {
         val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val backgrounds = intArrayOf(0xFF171B36.toInt(), 0xFF252044.toInt(), 0xFF173B45.toInt(), 0xFF402B36.toInt())
+        val (backgrounds, accentColor) = BrandPresetStore.colors(brand?.palette ?: "Midnight Violet")
         canvas.drawColor(backgrounds[index % backgrounds.size])
 
         val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF9B8CFF.toInt()
+            color = accentColor
             alpha = 48
         }
         canvas.drawCircle(WIDTH - 25f, 150f, 135f, glow)
         canvas.drawCircle(25f, HEIGHT - 150f, 90f, glow.apply { alpha = 25 })
 
         val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFBDB4FF.toInt()
+            color = accentColor
             textSize = 14f
             letterSpacing = 0.12f
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
         }
-        canvas.drawText("SHORTSGUILD", 26f, 58f, label)
+        canvas.drawText((brand?.name ?: "SHORTSGUILD").uppercase().take(22), 26f, 58f, label)
 
         val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
@@ -192,7 +192,7 @@ object LocalShortRenderer {
             color = 0xFFA7AEC2.toInt()
             textSize = 13f
         }
-        canvas.drawText("Create. Grow. Repeat.", 26f, HEIGHT - 30f, footer)
+        canvas.drawText((brand?.tagline ?: "Create. Grow. Repeat.").take(34), 26f, HEIGHT - 30f, footer)
         return bitmap
     }
 
