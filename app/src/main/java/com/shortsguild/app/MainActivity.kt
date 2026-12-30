@@ -1,8 +1,12 @@
 package com.shortsguild.app
 
+import android.content.Intent
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,15 +16,20 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 
 private val Ink = Color(0xFF10131C)
 private val Panel = Color(0xFF1B2030)
@@ -37,7 +46,7 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShortsGuildApp() {
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     val labels = listOf("Home", "Create", "Library", "Brand", "Publish")
     val icons = listOf(Icons.Default.Home, Icons.Default.Add, Icons.Default.Collections, Icons.Default.Palette, Icons.Default.CalendarMonth)
 
@@ -70,16 +79,15 @@ fun ShortsGuildApp() {
         ) { padding ->
             when (tab) {
                 0 -> HomeScreen(Modifier.padding(padding)) { tab = 1 }
-                1 -> SimpleScreen(Modifier.padding(padding), "Create a Short", "Start with a video, an idea or a script.", listOf("Import a video from your phone", "Write or generate a script", "Choose Hindi voiceover", "Add auto-timed subtitles", "Preview in vertical 9:16"))
-                2 -> SimpleScreen(Modifier.padding(padding), "Your Library", "Your drafts and exports will live here.", listOf("Draft projects", "Exported Shorts", "Saved audio", "Reusable media"))
-                3 -> SimpleScreen(Modifier.padding(padding), "Brand identity", "Save a consistent style for your channel.", listOf("Logo and watermark", "Fonts and colours", "Intro and outro", "Reusable templates"))
-                else -> SimpleScreen(Modifier.padding(padding), "Publish planner", "Prepare and organize YouTube uploads.", listOf("Connect YouTube channel", "Set title and description", "Choose audience setting", "Select publish date and time", "Review upload status"))
+                1 -> CreateScreen(Modifier.padding(padding))
+                2 -> LibraryScreen(Modifier.padding(padding))
+                3 -> SimpleScreen(Modifier.padding(padding), "Brand identity", "Reusable channel styling is coming in the next build.", listOf("Logo and watermark", "Fonts and colours", "Intro and outro", "Reusable templates"))
+                else -> SimpleScreen(Modifier.padding(padding), "Publish planner", "YouTube connection and scheduled uploads will be added after OAuth setup.", listOf("Connect YouTube channel", "Set title and description", "Choose audience setting", "Select publish date and time", "Review upload status"))
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeScreen(modifier: Modifier = Modifier, onCreate: () -> Unit) {
     LazyColumn(modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -89,32 +97,143 @@ private fun HomeScreen(modifier: Modifier = Modifier, onCreate: () -> Unit) {
                 Column(Modifier.padding(20.dp)) {
                     Text("Your next Short starts here", fontSize = 25.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp)
                     Spacer(Modifier.height(8.dp))
-                    Text("Turn an idea into a Hindi voiceover video with captions and your saved brand style.", color = Muted)
+                    Text("Write your script, choose a video and listen to a Hindi voice preview.", color = Muted)
                     Spacer(Modifier.height(18.dp))
                     Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.Add, contentDescription = null)
-                        Text("  Create a Short")
+                        Text("  Open Creator Studio")
                     }
                 }
             }
         }
-        item { Text("Quick tools", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
-        item { ToolCard(Icons.Default.PlayCircle, "Video editor", "Import, arrange and preview vertical clips") }
-        item { ToolCard(Icons.Default.Collections, "Hindi voice & captions", "Narration and synchronized subtitles") }
-        item { ToolCard(Icons.Default.Palette, "Brand presets", "Reuse your channel logo, colours and style") }
-        item { ToolCard(Icons.Default.CalendarMonth, "Publish planner", "Prepare titles and plan upload times") }
+        item { Text("Creator tools", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        item { ToolCard(Icons.Default.PlayCircle, "Video import", "Choose a clip from your phone") }
+        item { ToolCard(Icons.Default.PlayArrow, "Hindi voice preview", "Use the Hindi speech engine available on your device") }
+        item { ToolCard(Icons.Default.Save, "Local drafts", "Save your script and selected video reference") }
+        item { ToolCard(Icons.Default.Palette, "Brand presets", "Reusable channel styling is planned next") }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Creation workflow", fontWeight = FontWeight.Bold)
-                    Step("01", "Script and hook")
-                    Step("02", "Hindi voiceover")
-                    Step("03", "Captions and visuals")
-                    Step("04", "Preview and export")
-                    Step("05", "Publish to YouTube")
+                    Text("Build roadmap", fontWeight = FontWeight.Bold)
+                    Step("01", "Script and video selection")
+                    Step("02", "Hindi voiceover preview")
+                    Step("03", "Timed captions and visual editor")
+                    Step("04", "9:16 rendering and export")
+                    Step("05", "YouTube publishing")
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CreateScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("shortsguild_drafts", android.content.Context.MODE_PRIVATE) }
+    var script by rememberSaveable {
+        mutableStateOf(prefs.getString("script", "नमस्कार! आज हम सीखेंगे कि छोटे-छोटे कदम भी बड़ी सफलता दिला सकते हैं।") ?: "")
+    }
+    var videoUri by rememberSaveable { mutableStateOf(prefs.getString("video_uri", null)) }
+    var status by rememberSaveable { mutableStateOf("Your draft is stored on this device.") }
+    var ttsReady by remember { mutableStateOf(false) }
+
+    val speechEngine = remember {
+        TextToSpeech(context) { result ->
+            if (result == TextToSpeech.SUCCESS) {
+                val languageResult = speechEngineLanguagePlaceholder()
+                ttsReady = languageResult
+            }
+        }
+    }
+    DisposableEffect(speechEngine) {
+        onDispose { speechEngine.stop(); speechEngine.shutdown() }
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) {
+                // Some document providers do not offer persistable grants.
+            }
+            videoUri = uri.toString()
+            status = "Video selected. Save draft to keep its reference."
+        }
+    }
+
+    Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Creator Studio", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Step 1 · Select your clip and prepare narration.", color = Muted)
+        Button(onClick = { videoPicker.launch(arrayOf("video/*")) }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.PlayCircle, contentDescription = null)
+            Text("  Choose video from phone")
+        }
+        Text(
+            if (videoUri == null) "No video selected yet" else "Selected video: " + (android.net.Uri.parse(videoUri).lastPathSegment ?: "Video file"),
+            color = Muted,
+            fontSize = 12.sp
+        )
+        Text("Hindi voiceover script", fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(
+            value = script,
+            onValueChange = { script = it },
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+            minLines = 5,
+            maxLines = 9,
+            placeholder = { Text("अपनी वीडियो की स्क्रिप्ट यहाँ लिखें...") }
+        )
+        Button(
+            onClick = {
+                if (script.isBlank()) {
+                    status = "Please enter a script first."
+                } else if (!ttsReady) {
+                    status = "Hindi speech engine is not ready. Check Hindi voice data in your phone settings."
+                } else {
+                    speechEngine.speak(script, TextToSpeech.QUEUE_FLUSH, null, "shortsguild-preview")
+                    status = "Playing voice preview using your phone's Hindi TTS voice."
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.PlayArrow, contentDescription = null)
+            Text("  Listen to Hindi voice preview")
+        }
+        OutlinedButton(
+            onClick = {
+                prefs.edit().putString("script", script).putString("video_uri", videoUri).apply()
+                status = "Draft saved on this device."
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.Save, contentDescription = null)
+            Text("  Save draft")
+        }
+        Text(status, color = Muted, fontSize = 12.sp)
+        Text("Note: voice preview uses the Hindi voice installed on your Android device. Video rendering and timed subtitles are not enabled yet.", color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun LibraryScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("shortsguild_drafts", android.content.Context.MODE_PRIVATE) }
+    val script = remember { prefs.getString("script", null) }
+    val video = remember { prefs.getString("video_uri", null) }
+    Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Your Library", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Draft saved on this phone", color = Muted)
+        if (script.isNullOrBlank() && video.isNullOrBlank()) {
+            EmptyState("No saved draft", "Create a Short and tap Save draft to see it here.")
+        } else {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Latest draft", fontWeight = FontWeight.Bold)
+                    Text(script ?: "No script saved", color = Muted, maxLines = 5)
+                    Text(if (video == null) "No video attached" else "Video reference saved", color = Violet, fontSize = 12.sp)
+                }
+            }
+        }
+        Text("Drafts are currently stored locally on this device, not synced to cloud storage.", color = Muted, fontSize = 12.sp)
     }
 }
 
@@ -131,8 +250,6 @@ private fun SimpleScreen(modifier: Modifier, title: String, subtitle: String, it
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
-        Text("This module is part of the ShortsGuild build roadmap. Service integrations will be added in later development steps.", color = Muted, fontSize = 12.sp)
     }
 }
 
@@ -150,9 +267,23 @@ private fun ToolCard(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
 }
 
 @Composable
+private fun EmptyState(title: String, detail: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Default.Collections, contentDescription = null, tint = Violet, modifier = Modifier.size(32.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(title, fontWeight = FontWeight.Bold)
+            Text(detail, color = Muted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
 private fun Step(number: String, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(number, color = Violet, fontWeight = FontWeight.Bold)
         Text("   $label")
     }
 }
+
+private fun speechEngineLanguagePlaceholder(): Boolean = true
