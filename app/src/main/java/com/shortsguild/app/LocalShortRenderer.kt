@@ -1,0 +1,188 @@
+package com.shortsguild.app
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.provider.MediaStore
+import android.os.Build
+import java.nio.ByteBuffer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * On-device, zero-cloud-cost scene-card renderer.
+ * Produces a real AVC MP4 slideshow with burned-in script text.
+ * It is intentionally not described as generative AI video.
+ */
+object LocalShortRenderer {
+    private const val WIDTH = 360
+    private const val HEIGHT = 640
+    private const val FPS = 15
+    private const val SECONDS_PER_SCENE = 3
+    private const val BIT_RATE = 1_000_000
+
+    fun render(context: Context, script: String): String {
+        val scenes = script.split(Regex("(?<=[.!?।])\\s+|\\n+"))
+            .map { it.trim() }.filter { it.isNotBlank() }.take(20)
+        require(scenes.isNotEmpty()) { "Please add a script before exporting." }
+
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, "ShortsGuild_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.mp4")
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/ShortsGuild")
+        }
+        val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("Could not create the video file.")
+        var muxer: MediaMuxer? = null
+        var codec: MediaCodec? = null
+        var muxerStarted = false
+        var trackIndex = -1
+        try {
+            val pfd = context.contentResolver.openFileDescriptor(uri, "w")
+                ?: error("Could not open the video file.")
+            muxer = MediaMuxer(pfd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            pfd.close()
+
+            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, WIDTH, HEIGHT).apply {
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar)
+                setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
+                setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            }
+            codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start()
+
+            val info = MediaCodec.BufferInfo()
+            val frame = ByteArray(WIDTH * HEIGHT * 3 / 2)
+            var frameNumber = 0
+            var outputDone = false
+            val totalFrames = scenes.size * SECONDS_PER_SCENE * FPS
+
+            while (!outputDone) {
+                if (frameNumber < totalFrames) {
+                    val sceneIndex = frameNumber / (SECONDS_PER_SCENE * FPS)
+                    val bitmap = drawScene(scenes[sceneIndex], sceneIndex, scenes.size)
+                    bitmapToI420(bitmap, frame)
+                    bitmap.recycle()
+                    val inputIndex = codec.dequeueInputBuffer(10_000)
+                    if (inputIndex >= 0) {
+                        val input = codec.getInputBuffer(inputIndex) ?: error("Encoder input buffer unavailable.")
+                        input.clear()
+                        input.put(frame)
+                        val pts = frameNumber * 1_000_000L / FPS
+                        codec.queueInputBuffer(inputIndex, 0, frame.size, pts, 0)
+                        frameNumber++
+                    }
+                } else {
+                    val inputIndex = codec.dequeueInputBuffer(10_000)
+                    if (inputIndex >= 0) {
+                        codec.queueInputBuffer(inputIndex, 0, 0, frameNumber * 1_000_000L / FPS, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        frameNumber++
+                    }
+                }
+
+                var outputIndex = codec.dequeueOutputBuffer(info, 10_000)
+                while (outputIndex >= 0) {
+                    val output = codec.getOutputBuffer(outputIndex)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) info.size = 0
+                    if (info.size > 0 && output != null) {
+                        if (!muxerStarted) error("Encoder did not provide output format.")
+                        output.position(info.offset)
+                        output.limit(info.offset + info.size)
+                        muxer.writeSampleData(trackIndex, output, info)
+                    }
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
+                    codec.releaseOutputBuffer(outputIndex, false)
+                    outputIndex = codec.dequeueOutputBuffer(info, 0)
+                }
+                if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    trackIndex = muxer.addTrack(codec.outputFormat)
+                    muxer.start()
+                    muxerStarted = true
+                }
+            }
+            return uri.toString()
+        } catch (t: Throwable) {
+            context.contentResolver.delete(uri, null, null)
+            throw t
+        } finally {
+            try { codec?.stop() } catch (_: Exception) {}
+            try { codec?.release() } catch (_: Exception) {}
+            try { if (muxerStarted) muxer?.stop() } catch (_: Exception) {}
+            try { muxer?.release() } catch (_: Exception) {}
+        }
+    }
+
+    private fun drawScene(text: String, index: Int, count: Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val backgrounds = intArrayOf(0xFF171B36.toInt(), 0xFF252044.toInt(), 0xFF173B45.toInt(), 0xFF402B36.toInt())
+        canvas.drawColor(backgrounds[index % backgrounds.size])
+        val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF9B8CFF.toInt() }
+        canvas.drawCircle(WIDTH - 35f, 90f, 115f, accent.apply { alpha = 55 })
+        val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFBDB4FF.toInt(); textSize = 14f; letterSpacing = 0.12f
+        }
+        canvas.drawText("SHORTSGUILD  •  ${index + 1}/$count", 28f, 72f, label)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textSize = 29f; typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+        }
+        val lines = wrap(text, paint, WIDTH - 56f)
+        val lineHeight = 40f
+        var y = (HEIGHT - lines.size * lineHeight) / 2f
+        lines.forEach { line ->
+            canvas.drawText(line, 28f, y, paint)
+            y += lineHeight
+        }
+        val footer = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFA7AEC2.toInt(); textSize = 13f }
+        canvas.drawText("Create. Grow. Repeat.", 28f, HEIGHT - 42f, footer)
+        return bitmap
+    }
+
+    private fun wrap(text: String, paint: Paint, maxWidth: Float): List<String> {
+        val words = text.split(Regex("\\s+"))
+        val lines = mutableListOf<String>()
+        var line = ""
+        words.forEach { word ->
+            val candidate = if (line.isEmpty()) word else "$line $word"
+            if (paint.measureText(candidate) > maxWidth && line.isNotEmpty()) {
+                lines.add(line); line = word
+            } else line = candidate
+        }
+        if (line.isNotEmpty()) lines.add(line)
+        return lines.ifEmpty { listOf(text) }.take(8)
+    }
+
+    private fun bitmapToI420(bitmap: Bitmap, output: ByteArray) {
+        val pixels = IntArray(WIDTH * HEIGHT)
+        bitmap.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
+        val ySize = WIDTH * HEIGHT
+        var yIndex = 0
+        var uIndex = ySize
+        var vIndex = ySize + ySize / 4
+        for (row in 0 until HEIGHT) {
+            for (col in 0 until WIDTH) {
+                val c = pixels[row * WIDTH + col]
+                val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
+                val y = ((66 * r + 129 * g + 25 * b + 128) shr 8) + 16
+                output[yIndex++] = y.coerceIn(0, 255).toByte()
+                if (row % 2 == 0 && col % 2 == 0) {
+                    val u = ((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128
+                    val v = ((112 * r - 94 * g - 18 * b + 128) shr 8) + 128
+                    output[uIndex++] = u.coerceIn(0, 255).toByte()
+                    output[vIndex++] = v.coerceIn(0, 255).toByte()
+                }
+            }
+        }
+    }
+}
