@@ -34,6 +34,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
+import java.util.concurrent.Executors
+import android.net.Uri
 
 private val Ink = Color(0xFF10131C)
 private val Panel = Color(0xFF1B2030)
@@ -141,6 +143,8 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
     var imageUri by rememberSaveable { mutableStateOf(prefs.getString("image_uri", null)) }
     var scenePlan by rememberSaveable { mutableStateOf("") }
     var status by rememberSaveable { mutableStateOf("Choose a creation method to begin.") }
+    var exporting by remember { mutableStateOf(false) }
+    var exportedUri by rememberSaveable { mutableStateOf<String?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
     val speechController = remember { HindiSpeechController(context) { ready -> ttsReady = ready } }
     DisposableEffect(speechController) { onDispose { speechController.close() } }
@@ -191,6 +195,46 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                 Text("  Preview Hindi voice")
             }
+            Button(
+                enabled = !exporting && script.isNotBlank(),
+                onClick = {
+                    prefs.edit().putString("script", script).putString("creation_mode", "script").apply()
+                    exporting = true
+                    exportedUri = null
+                    status = "Rendering your MP4 on this phone. Please keep ShortsGuild open."
+                    Executors.newSingleThreadExecutor().execute {
+                        try {
+                            val result = LocalShortRenderer.render(context.applicationContext, script)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                exporting = false
+                                exportedUri = result
+                                status = "MP4 exported successfully to Movies/ShortsGuild."
+                            }
+                        } catch (error: Throwable) {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                exporting = false
+                                status = "Export failed: ${error.message ?: "This phone's video encoder may not support this format."}"
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.PlayCircle, contentDescription = null)
+                Text(if (exporting) "  Rendering MP4…" else "  Export MP4 on this phone")
+            }
+            exportedUri?.let { savedUri ->
+                OutlinedButton(onClick = {
+                    val view = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(Uri.parse(savedUri), "video/mp4")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(view, "Preview exported Short"))
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Text("  Preview exported video")
+                }
+            }
         } else {
             Text("Upload one reference image", fontWeight = FontWeight.SemiBold)
             OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
@@ -214,7 +258,7 @@ private fun CreateScreen(modifier: Modifier = Modifier) {
             Text("  Save draft")
         }
         Text(status, color = Muted, fontSize = 12.sp)
-        Text("AI video rendering is not connected yet. This build prepares the script/scene outline and image input; the next integration connects a video-generation API.", color = Muted, fontSize = 11.sp)
+        Text("Local export creates an actual 9:16 MP4 scene-card video with your script text. It is not generative AI footage; image animation and voiceover mixed into the MP4 are still pending.", color = Muted, fontSize = 11.sp)
     }
 }
 
