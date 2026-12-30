@@ -287,6 +287,22 @@ private fun BrandScreen(modifier: Modifier = Modifier) {
     var tagline by rememberSaveable { mutableStateOf("Create. Grow. Repeat.") }
     var palette by rememberSaveable { mutableStateOf(BrandPresetStore.palettes.first()) }
     var status by remember { mutableStateOf("Save a style once, then reuse it for every new Short.") }
+    var importedBackgrounds by remember { mutableStateOf<List<Int>?>(null) }
+    var importedAccent by remember { mutableStateOf<Int?>(null) }
+    val videoStylePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            status = "Sampling colours from the selected video…"
+            try {
+                val sampled = BrandVideoStyleExtractor.extract(context, uri)
+                importedBackgrounds = sampled.first
+                importedAccent = sampled.second
+                palette = "Imported video colours"
+                status = "Video colours sampled. Review the preview, then save this brand project."
+            } catch (error: Throwable) {
+                status = "Could not sample this video: ${error.message ?: "Unsupported video format."}"
+            }
+        }
+    }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Text("Your Brand Projects", fontSize = 25.sp, fontWeight = FontWeight.Bold)
@@ -297,7 +313,7 @@ private fun BrandScreen(modifier: Modifier = Modifier) {
         BrandPresetStore.palettes.forEach { option ->
             val (_, accent) = BrandPresetStore.colors(option)
             Card(
-                onClick = { palette = option },
+                onClick = { palette = option; importedBackgrounds = null; importedAccent = null },
                 colors = CardDefaults.cardColors(containerColor = if (palette == option) Panel else Ink),
                 border = if (palette == option) androidx.compose.foundation.BorderStroke(1.dp, Violet) else null
             ) {
@@ -310,7 +326,22 @@ private fun BrandScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-        val (previewBackgrounds, previewAccent) = BrandPresetStore.colors(palette)
+        OutlinedButton(
+            onClick = { videoStylePicker.launch(arrayOf("video/*")) },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.Collections, contentDescription = null)
+            Text("  Import a video and sample its colours")
+        }
+        Text(
+            if (importedBackgrounds != null) "Imported video colour palette selected"
+            else "You can also import a finished Short to sample its colour palette.",
+            color = Muted,
+            fontSize = 11.sp
+        )
+        val (defaultPreviewBackgrounds, defaultPreviewAccent) = BrandPresetStore.colors(palette)
+        val previewBackgrounds = importedBackgrounds?.toIntArray() ?: defaultPreviewBackgrounds
+        val previewAccent = importedAccent ?: defaultPreviewAccent
         Card(
             colors = CardDefaults.cardColors(containerColor = Color(previewBackgrounds[0])),
             shape = RoundedCornerShape(22.dp)
@@ -349,10 +380,22 @@ private fun BrandScreen(modifier: Modifier = Modifier) {
         Button(onClick = {
             if (name.isBlank()) status = "Enter a brand name first."
             else {
-                BrandPresetStore.save(context, BrandPreset(name.trim(), palette, tagline.trim().ifBlank { "Create. Grow. Repeat." }))
+                BrandPresetStore.save(
+                    context,
+                    BrandPreset(
+                        name.trim(),
+                        palette,
+                        tagline.trim().ifBlank { "Create. Grow. Repeat." },
+                        importedBackgrounds,
+                        importedAccent
+                    )
+                )
                 presets = BrandPresetStore.all(context)
                 status = "Brand project saved. Select it in Creator Studio for future exports."
                 name = ""
+                importedBackgrounds = null
+                importedAccent = null
+                palette = BrandPresetStore.palettes.first()
             }
         }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Save, contentDescription = null)
@@ -381,7 +424,7 @@ private fun BrandScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-        Text("Brand presets are saved on this phone. Cloud sync and automatic extraction of a style from an imported video are not implemented yet; choose the matching style here to save it.", color = Muted, fontSize = 11.sp)
+        Text("Imported videos are analysed on this phone for sample colours only. Fonts, layouts, animation and logo are not automatically copied. Presets stay on this device.", color = Muted, fontSize = 11.sp)
     }
 }
 
