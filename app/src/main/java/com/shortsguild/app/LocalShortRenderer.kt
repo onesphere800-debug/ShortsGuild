@@ -6,14 +6,12 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Rect
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.provider.MediaStore
 import android.os.Build
-import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -130,24 +128,71 @@ object LocalShortRenderer {
         val canvas = Canvas(bitmap)
         val backgrounds = intArrayOf(0xFF171B36.toInt(), 0xFF252044.toInt(), 0xFF173B45.toInt(), 0xFF402B36.toInt())
         canvas.drawColor(backgrounds[index % backgrounds.size])
-        val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF9B8CFF.toInt() }
-        canvas.drawCircle(WIDTH - 35f, 90f, 115f, accent.apply { alpha = 55 })
+
+        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF9B8CFF.toInt()
+            alpha = 48
+        }
+        canvas.drawCircle(WIDTH - 25f, 150f, 135f, glow)
+        canvas.drawCircle(25f, HEIGHT - 150f, 90f, glow.apply { alpha = 25 })
+
         val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFBDB4FF.toInt(); textSize = 14f; letterSpacing = 0.12f
+            color = 0xFFBDB4FF.toInt()
+            textSize = 14f
+            letterSpacing = 0.12f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
         }
-        canvas.drawText("SHORTSGUILD  •  ${index + 1}/$count", 28f, 72f, label)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE; textSize = 29f; typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+        canvas.drawText("SHORTSGUILD", 26f, 58f, label)
+
+        val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            alpha = 235
+            textSize = 82f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
         }
-        val lines = wrap(text, paint, WIDTH - 56f)
-        val lineHeight = 40f
-        var y = (HEIGHT - lines.size * lineHeight) / 2f
+        canvas.drawText("%02d".format(index + 1), 26f, 205f, numberPaint)
+
+        val sectionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFBDB4FF.toInt()
+            textSize = 16f
+            letterSpacing = 0.08f
+        }
+        canvas.drawText("SCENE ${index + 1}  /  $count", 29f, 242f, sectionPaint)
+
+        // Each sentence is displayed as a timed subtitle for its scene interval.
+        val captionTop = 365f
+        val captionBottom = 570f
+        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xE6171928.toInt()
+        }
+        canvas.drawRoundRect(18f, captionTop, WIDTH - 18f, captionBottom, 22f, 22f, cardPaint)
+
+        val captionLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFBDB4FF.toInt()
+            textSize = 12f
+            letterSpacing = 0.1f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+        }
+        canvas.drawText("CAPTION", 34f, captionTop + 32f, captionLabel)
+
+        val captionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 23f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        }
+        val lines = wrap(text, captionPaint, WIDTH - 68f).take(5)
+        val lineHeight = 31f
+        var y = captionTop + 75f
         lines.forEach { line ->
-            canvas.drawText(line, 28f, y, paint)
+            canvas.drawText(line, 34f, y, captionPaint)
             y += lineHeight
         }
-        val footer = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFA7AEC2.toInt(); textSize = 13f }
-        canvas.drawText("Create. Grow. Repeat.", 28f, HEIGHT - 42f, footer)
+
+        val footer = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFA7AEC2.toInt()
+            textSize = 13f
+        }
+        canvas.drawText("Create. Grow. Repeat.", 26f, HEIGHT - 30f, footer)
         return bitmap
     }
 
