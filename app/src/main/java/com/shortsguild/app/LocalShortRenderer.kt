@@ -43,14 +43,14 @@ object LocalShortRenderer {
         val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
             ?: error("Could not create the video file.")
         var muxer: MediaMuxer? = null
+        var outputDescriptor: android.os.ParcelFileDescriptor? = null
         var codec: MediaCodec? = null
         var muxerStarted = false
         var trackIndex = -1
         try {
-            val pfd = context.contentResolver.openFileDescriptor(uri, "w")
+            outputDescriptor = context.contentResolver.openFileDescriptor(uri, "w")
                 ?: error("Could not open the video file.")
-            muxer = MediaMuxer(pfd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            pfd.close()
+            muxer = MediaMuxer(outputDescriptor!!.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
 
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, WIDTH, HEIGHT).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar)
@@ -66,6 +66,7 @@ object LocalShortRenderer {
             val frame = ByteArray(WIDTH * HEIGHT * 3 / 2)
             var frameNumber = 0
             var outputDone = false
+            var eosQueued = false
             val totalFrames = scenes.size * SECONDS_PER_SCENE * FPS
 
             while (!outputDone) {
@@ -83,11 +84,11 @@ object LocalShortRenderer {
                         codec.queueInputBuffer(inputIndex, 0, frame.size, pts, 0)
                         frameNumber++
                     }
-                } else {
+                } else if (!eosQueued) {
                     val inputIndex = codec.dequeueInputBuffer(10_000)
                     if (inputIndex >= 0) {
                         codec.queueInputBuffer(inputIndex, 0, 0, frameNumber * 1_000_000L / FPS, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                        frameNumber++
+                        eosQueued = true
                     }
                 }
 
@@ -120,6 +121,7 @@ object LocalShortRenderer {
             try { codec?.release() } catch (_: Exception) {}
             try { if (muxerStarted) muxer?.stop() } catch (_: Exception) {}
             try { muxer?.release() } catch (_: Exception) {}
+            try { outputDescriptor?.close() } catch (_: Exception) {}
         }
     }
 
