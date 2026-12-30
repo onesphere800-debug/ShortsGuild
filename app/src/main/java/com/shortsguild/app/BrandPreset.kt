@@ -7,7 +7,9 @@ import org.json.JSONObject
 data class BrandPreset(
     val name: String,
     val palette: String,
-    val tagline: String
+    val tagline: String,
+    val customBackgrounds: List<Int>? = null,
+    val customAccent: Int? = null
 )
 
 object BrandPresetStore {
@@ -22,10 +24,17 @@ object BrandPresetStore {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { index ->
                 val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val customArray = item.optJSONArray("customBackgrounds")
+                val custom = customArray?.let { values ->
+                    (0 until values.length()).map { values.optInt(it) }
+                }?.takeIf { it.size == 4 }
+                val accent = if (item.has("customAccent")) item.optInt("customAccent") else null
                 BrandPreset(
                     item.optString("name").trim(),
                     item.optString("palette", palettes.first()),
-                    item.optString("tagline", "Create. Grow. Repeat.")
+                    item.optString("tagline", "Create. Grow. Repeat."),
+                    custom,
+                    accent
                 ).takeIf { it.name.isNotBlank() }
             }
         } catch (_: Exception) { emptyList() }
@@ -36,7 +45,17 @@ object BrandPresetStore {
         val updated = (existing + preset).takeLast(20)
         val array = JSONArray()
         updated.forEach {
-            array.put(JSONObject().put("name", it.name).put("palette", it.palette).put("tagline", it.tagline))
+            val item = JSONObject()
+                .put("name", it.name)
+                .put("palette", it.palette)
+                .put("tagline", it.tagline)
+            it.customBackgrounds?.let { colors ->
+                val colorArray = JSONArray()
+                colors.forEach(colorArray::put)
+                item.put("customBackgrounds", colorArray)
+            }
+            it.customAccent?.let { accent -> item.put("customAccent", accent) }
+            array.put(item)
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).apply()
     }
@@ -44,9 +63,24 @@ object BrandPresetStore {
     fun delete(context: Context, name: String) {
         val array = JSONArray()
         all(context).filterNot { it.name == name }.forEach {
-            array.put(JSONObject().put("name", it.name).put("palette", it.palette).put("tagline", it.tagline))
+            val item = JSONObject().put("name", it.name).put("palette", it.palette).put("tagline", it.tagline)
+            it.customBackgrounds?.let { colors ->
+                val colorArray = JSONArray()
+                colors.forEach(colorArray::put)
+                item.put("customBackgrounds", colorArray)
+            }
+            it.customAccent?.let { accent -> item.put("customAccent", accent) }
+            array.put(item)
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).apply()
+    }
+
+    fun colors(preset: BrandPreset): Pair<IntArray, Int> {
+        val backgrounds = preset.customBackgrounds
+        val accent = preset.customAccent
+        return if (backgrounds != null && backgrounds.size == 4 && accent != null) {
+            backgrounds.toIntArray() to accent
+        } else colors(preset.palette)
     }
 
     fun colors(palette: String): Pair<IntArray, Int> = when (palette) {
