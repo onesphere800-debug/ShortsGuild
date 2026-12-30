@@ -45,6 +45,35 @@ Implementation approach:
 
 Alternatives such as LTX-Video have multiple model variants and licence terms; do not assume every “open” model is OSI-style open source or commercially unrestricted. Review the exact version's licence before choosing it.
 
+
+## ChatGPT-assisted scripting without paid API
+
+The product owner requires zero operating spend. Therefore do not embed an OpenAI API key or call the OpenAI API by default. ChatGPT subscriptions and API billing are separate; a ChatGPT plan does not automatically fund API calls. See https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform.
+
+Zero-cost first version:
+- Add an “Open with ChatGPT” / “Share prompt to ChatGPT” hand-off from the script editor using Android's share sheet or a ChatGPT app/web link.
+- Pre-fill a ShortsGuild prompt template (topic, language, duration, audience, tone, scene count) where supported; otherwise copy the prompt and let the user paste it.
+- User reviews the generated script and explicitly imports/approves it in ShortsGuild.
+- Do not scrape ChatGPT, automate its UI, reuse a user's ChatGPT session, or ask for ChatGPT passwords/cookies.
+- This is a user-mediated hand-off, not a direct API integration. A true in-app API connection is optional only if separately funded by legitimate API credits or a budget.
+
+## YouTube upload and scheduled publishing
+
+Use the official YouTube Data API v3 with OAuth 2.0 authorization from each channel owner. Do not collect Google passwords. Store refresh tokens securely using Android Keystore-backed encrypted storage; request only the required YouTube upload scope, explain the permission, and allow disconnect/revoke.
+
+- Upload finished MP4 with `videos.insert` using resumable upload.
+- For a scheduled upload, set `status.privacyStatus = "private"` and `status.publishAt` to a future ISO-8601 timestamp. YouTube documents that `publishAt` can only be set for a private video that has never been published.
+- Show title, description, audience setting, selected channel, and scheduled local time for user review before upload.
+- Make the user explicitly confirm each upload/schedule. Provide pause, cancel-before-upload, and disconnect controls.
+- Set the ShortsGuild default audience metadata to “Not made for kids” only as a user-confirmable default; the channel owner must make the legally accurate audience declaration for each upload.
+- The YouTube Data API has a quota system. Check the current project quota in Google Cloud Console and handle quota errors; do not promise unlimited uploads.
+- API access itself does not require a paid video-generation provider, but OAuth verification, project configuration, quota restrictions, and account eligibility may apply. This integration does not create a server bill if implemented on-device, though Google may change policies or quotas.
+
+Official references:
+- Upload API: https://developers.google.com/youtube/v3/docs/videos/insert
+- Scheduling field: https://developers.google.com/youtube/v3/docs/videos
+- Upload guide: https://developers.google.com/youtube/v3/guides/uploading_a_video
+
 ## Android-to-backend API contract
 
 All endpoints require HTTPS and authenticated user sessions.
