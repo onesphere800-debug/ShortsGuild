@@ -23,7 +23,11 @@ object BrandVideoStyleExtractor {
                 ?.toLongOrNull() ?: 0L
             val sampleTimes = listOf(0L, durationMs / 3L, (durationMs * 2L) / 3L).distinct()
             sampleTimes.forEach { time ->
-                retriever.getFrameAtTime(time * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { frames.add(it) }
+                retriever.getFrameAtTime(time * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { source ->
+                    val scaled = Bitmap.createScaledBitmap(source, 96, 96, true)
+                    if (scaled !== source) source.recycle()
+                    frames.add(scaled)
+                }
             }
             require(frames.isNotEmpty()) { "Could not read frames from this video. Try another MP4." }
 
