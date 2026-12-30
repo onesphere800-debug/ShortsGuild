@@ -405,7 +405,7 @@ private fun BrandScreen(modifier: Modifier = Modifier) {
         Text("Saved brand projects", fontWeight = FontWeight.Bold)
         if (presets.isEmpty()) EmptyState("No brand projects yet", "Create a name, choose a style and save your first brand.")
         presets.forEach { preset ->
-            val (_, accent) = BrandPresetStore.colors(preset.palette)
+            val (_, accent) = BrandPresetStore.colors(preset)
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
