@@ -71,6 +71,22 @@ Before any upload, show a review screen containing:
 
 Only after the user taps “Approve & schedule” may the app start OAuth-authorized upload and scheduling. Show progress and the final YouTube video link/status. If the user leaves the review screen or does not approve, do not upload anything. Keep a manual “Upload now” action separate from “Schedule”.
 
+## Automatic metadata generation with mandatory approval
+
+For every finished Short, prepare these fields automatically:
+- Thumbnail image generated locally from a selected video frame, with editable text overlay and safe-area checks.
+- Search-friendly title.
+- Short description.
+- Relevant hashtags.
+- Suggested tags/keywords where supported.
+- Suggested publishing date/time based on user-selected schedule.
+
+Use the locally available script and video metadata to draft these fields without a paid API. If the ChatGPT hand-off is used, the user imports the generated suggestions. Never claim metadata is AI-generated if it was produced by a basic local template.
+
+The app must display a complete publishing preview containing the rendered video, thumbnail, title, description, hashtags, audience declaration, channel, and scheduled local date/time. Allow editing every text field and replacing the thumbnail.
+
+**Approval rule:** Auto-generate all metadata, but do not upload or schedule automatically. Preserve the user's previously selected Preview & Approval workflow: upload/scheduling starts only after the user presses an explicit “Approve & Schedule” action. No unattended auto-posting or publishing without approval.
+
 ## YouTube upload and scheduled publishing
 
 Use the official YouTube Data API v3 with OAuth 2.0 authorization from each channel owner. Do not collect Google passwords. Store refresh tokens securely using Android Keystore-backed encrypted storage; request only the required YouTube upload scope, explain the permission, and allow disconnect/revoke.
