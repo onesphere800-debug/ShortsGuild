@@ -530,59 +530,148 @@ private fun LibraryScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun PublishReviewScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val activity = context as? ComponentActivity
     val prefs = remember { context.getSharedPreferences("shortsguild_drafts", android.content.Context.MODE_PRIVATE) }
     val savedScript = prefs.getString("script", "") ?: ""
-    var title by rememberSaveable { mutableStateOf(suggestTitle(savedScript)) }
+    var title by rememberSaveable { mutableStateOf(suggestTitle(savedScript).take(100)) }
     var description by rememberSaveable { mutableStateOf(suggestDescription(savedScript)) }
     var hashtags by rememberSaveable { mutableStateOf(suggestHashtags(savedScript)) }
-    var publishTime by rememberSaveable { mutableStateOf("Choose date and time in YouTube before scheduling") }
+    var videoUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var accessToken by remember { mutableStateOf<String?>(null) }
     var approved by rememberSaveable { mutableStateOf(false) }
-    var status by rememberSaveable { mutableStateOf("Metadata suggestions are generated on this device. Review and edit them.") }
+    var madeForKids by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var status by rememberSaveable { mutableStateOf("Choose an exported MP4, connect YouTube, review the details and approve this exact private upload.") }
+    val executor = remember { Executors.newSingleThreadExecutor() }
+
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            catch (_: SecurityException) { }
+            videoUri = uri.toString()
+            approved = false
+            status = "Video selected. Review the metadata and approve before upload."
+        }
+    }
+    val authorizationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        try {
+            val authResult = com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(context)
+                .getAuthorizationResultFromIntent(result.data)
+            accessToken = authResult.accessToken
+            status = if (accessToken.isNullOrBlank()) "Google authorization returned no access token." else "YouTube access granted for this session."
+        } catch (error: Exception) {
+            status = "Authorization was not completed: ${error.message ?: "Please try again."}"
+        }
+    }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Publish preview", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Auto-generated metadata • Review before upload", color = Muted)
+        Text("YouTube connection • Private test upload", color = Muted)
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("THUMBNAIL CONCEPT", color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text(title.ifBlank { "Your Short title" }, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                Text("9:16 • ShortsGuild", color = Muted, fontSize = 12.sp)
-                Text("A thumbnail image will be rendered from the finished video in the export pipeline.", color = Muted, fontSize = 11.sp)
+                Text("VIDEO TO UPLOAD", color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(videoUri?.let { Uri.parse(it).lastPathSegment ?: "Selected MP4" } ?: "No video selected", color = Color.White)
+                OutlinedButton(onClick = { videoPicker.launch(arrayOf("video/mp4", "video/*")) }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Collections, contentDescription = null)
+                    Text("  Choose exported MP4")
+                }
             }
         }
-        OutlinedTextField(value = title, onValueChange = { title = it; approved = false }, label = { Text("Suggested title") }, modifier = Modifier.fillMaxWidth(), singleLine = false)
+        OutlinedTextField(value = title, onValueChange = { title = it.take(100); approved = false }, label = { Text("Video title (max 100)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = description, onValueChange = { description = it; approved = false }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
         OutlinedTextField(value = hashtags, onValueChange = { hashtags = it; approved = false }, label = { Text("Hashtags") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-        OutlinedTextField(value = publishTime, onValueChange = { publishTime = it; approved = false }, label = { Text("Planned publish time") }, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Audience: Not made for kids (please verify)", modifier = Modifier.weight(1f), fontSize = 13.sp)
+            Checkbox(checked = madeForKids, onCheckedChange = { madeForKids = it; approved = false })
+            Text("This video is made for kids", fontSize = 13.sp)
+        }
+        Text("Choose the audience declaration accurately for this specific video.", color = Muted, fontSize = 11.sp)
+        OutlinedButton(
+            enabled = !busy && activity != null,
+            onClick = {
+                val request = com.google.android.gms.auth.api.identity.AuthorizationRequest.builder()
+                    .setRequestedScopes(listOf(com.google.android.gms.common.api.Scope("https://www.googleapis.com/auth/youtube.upload")))
+                    .build()
+                com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(context)
+                    .authorize(request)
+                    .addOnSuccessListener { auth ->
+                        if (auth.hasResolution()) {
+                            val pendingIntent = auth.pendingIntent
+                            if (pendingIntent != null) {
+                                authorizationLauncher.launch(
+                                    androidx.activity.result.IntentSenderRequest.Builder(pendingIntent).build()
+                                )
+                            } else status = "Google authorization needs another attempt."
+                        } else {
+                            accessToken = auth.accessToken
+                            status = "YouTube access granted for this session."
+                        }
+                    }
+                    .addOnFailureListener { error -> status = "Could not start Google authorization: ${error.message}" }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (accessToken.isNullOrBlank()) "Connect Google / YouTube" else "YouTube connected for this session") }
+
+        Button(
+            enabled = !busy && !approved && title.isNotBlank() && videoUri != null && accessToken != null,
+            onClick = {
+                if (title.isBlank() || videoUri == null) status = "Choose a video and enter a title first."
+                else {
+                    approved = true
+                    prefs.edit().putString("publish_title", title).putString("publish_description", description)
+                        .putString("publish_hashtags", hashtags).putBoolean("publish_made_for_kids", madeForKids)
+                        .putBoolean("publish_approved", true).apply()
+                    status = "This exact video and metadata are approved for a PRIVATE upload. Press the upload button to proceed."
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Approve this exact video") }
+
+        if (approved) {
+            Text("Approved for PRIVATE upload", color = Violet, fontWeight = FontWeight.Bold)
+            Button(
+                enabled = !busy && accessToken != null && videoUri != null,
+                onClick = {
+                    val token = accessToken
+                    val selectedUri = videoUri?.let(Uri::parse)
+                    if (token == null || selectedUri == null) status = "Reconnect YouTube and select the video again."
+                    else {
+                        busy = true
+                        status = "Uploading privately to YouTube. Keep the app open and maintain your internet connection."
+                        val finalTitle = title
+                        val finalDescription = (description + "\n\n" + hashtags).trim()
+                        val audience = madeForKids
+                        executor.execute {
+                            try {
+                                val videoId = YouTubeUploadClient.uploadPrivate(
+                                    context.applicationContext, token, selectedUri, finalTitle, finalDescription, audience
+                                )
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    busy = false
+                                    status = "Private upload complete. Video ID: $videoId\nhttps://youtu.be/$videoId"
+                                    prefs.edit().putString("last_youtube_video_id", videoId).apply()
+                                }
+                            } catch (error: Throwable) {
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    busy = false
+                                    status = "Upload failed: ${error.message ?: "Unknown error"}. No public publishing was attempted."
+                                }
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (busy) "Uploading…" else "Upload approved video as PRIVATE") }
         }
         OutlinedButton(onClick = {
-            val prompt = "Create YouTube Shorts metadata in Hindi/English for this script. Return a catchy title, concise description, relevant hashtags, and thumbnail text. Do not invent facts.\n\n$savedScript"
-            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, prompt) }
-            context.startActivity(Intent.createChooser(send, "Continue with ChatGPT"))
-        }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.AutoAwesome, contentDescription = null)
-            Text("  Send script prompt to ChatGPT")
-        }
-        Button(onClick = {
-            if (title.isBlank() || savedScript.isBlank()) {
-                status = "Save a script in Creator Studio and add a title before approval."
-                approved = false
-            } else {
-                approved = true
-                prefs.edit().putString("publish_title", title).putString("publish_description", description)
-                    .putString("publish_hashtags", hashtags).putString("publish_time", publishTime)
-                    .putBoolean("publish_approved", true).apply()
-                status = "Preview approved on this device. YouTube upload is not connected yet; OAuth setup is still required."
-            }
-        }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Save, contentDescription = null)
-            Text("  Approve preview")
-        }
-        if (approved) Text("Preview approved", color = Violet, fontWeight = FontWeight.Bold)
+            accessToken = null
+            approved = false
+            status = "Session authorization cleared from this screen. Reconnect when needed."
+        }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("Disconnect this session") }
         Text(status, color = Muted, fontSize = 12.sp)
-        Text("This step saves your approval locally only. It does not upload or schedule a YouTube video yet.", color = Muted, fontSize = 11.sp)
+        Text("ShortsGuild uploads as PRIVATE only. It does not make videos public or schedule them automatically. Review the private video in YouTube Studio before deciding what to do next.", color = Muted, fontSize = 11.sp)
+        Text("OAuth access tokens are kept in memory and are not saved in project files.", color = Muted, fontSize = 11.sp)
     }
 }
 
