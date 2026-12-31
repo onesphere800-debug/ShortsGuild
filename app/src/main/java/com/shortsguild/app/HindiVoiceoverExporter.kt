@@ -34,7 +34,6 @@ object HindiVoiceoverExporter {
     private data class EncodedSample(val bytes: ByteArray, val ptsUs: Long, val flags: Int)
 
     fun render(context: Context, script: String, brand: BrandPreset? = null): String {
-        AppContextHolder.context = context.applicationContext
         require(script.isNotBlank()) { "Please enter a script first." }
         val wav = File(context.cacheDir, "shortsguild_voiceover_${System.currentTimeMillis()}.wav")
         var sourceVideo: String? = null
