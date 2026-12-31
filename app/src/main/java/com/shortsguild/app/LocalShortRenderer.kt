@@ -93,7 +93,7 @@ object LocalShortRenderer {
                         val input = codec.getInputBuffer(inputIndex) ?: error("Encoder input buffer unavailable.")
                         input.clear()
                         if (input.remaining() < frame.size) {
-                            codec.releaseInputBuffer(inputIndex, false)
+                            codec.queueInputBuffer(inputIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             error("This phone's video encoder input buffer is too small for a ShortsGuild frame.")
                         }
                         input.put(frame)
